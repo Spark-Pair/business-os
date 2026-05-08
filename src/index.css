@@ -1,0 +1,80 @@
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
+@import "tailwindcss";
+
+:root {
+  --page-bg: #f7f7f5;
+  --surface: rgba(255, 255, 255, 0.92);
+  --surface-muted: #f7f7f5;
+  --line-soft: #e2e2dc;
+  --text-strong: #1a1a1a;
+  --text-muted: #5f5e5a;
+  --text-dim: #888780;
+  --accent: #1a1a1a;
+  --accent-2: #1a1a1a;
+  --accent-soft: rgba(26, 26, 26, 0.05);
+  --accent-soft-strong: rgba(26, 26, 26, 0.14);
+  --shadow-soft: 0 16px 40px -28px rgba(17, 24, 39, 0.16);
+  --shadow-accent: 0 10px 24px -18px rgba(17, 24, 39, 0.3);
+  font-family: 'Manrope', ui-sans-serif, system-ui, sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+  color: var(--text-strong);
+  background: var(--page-bg);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: var(--page-bg);
+  color: var(--text-strong);
+}
+
+body,
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+button,
+input,
+select,
+textarea {
+  outline: none;
+}
+
+p {
+  margin: 0;
+}
+
+h1,
+h2,
+h3,
+strong {
+  color: var(--text-strong);
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  line-height: 1.02;
+}
+
+#root {
+  min-height: 100vh;
+}
