@@ -1,4 +1,4 @@
-import { forwardRef, useEffect } from 'react'
+import { Children, forwardRef, isValidElement, useEffect, useMemo, useRef, useState } from 'react'
 
 export function Page({ children, className = '' }) {
   return (
@@ -172,8 +172,175 @@ export const Input = forwardRef(function Input({ className = '', disabled = fals
   return <input ref={ref} disabled={disabled} className={`w-full rounded-lg border border-[var(--line-soft)] bg-[var(--surface-muted)] px-3 py-2 text-[13px] text-[var(--text-strong)] outline-none transition-colors placeholder:text-[#B4B2A9] focus:border-[#888780] focus:bg-white disabled:cursor-not-allowed disabled:opacity-60 ${className}`} {...props} />
 })
 
-export const Select = forwardRef(function Select({ className = '', disabled = false, children, ...props }, ref) {
-  return <select ref={ref} disabled={disabled} className={`w-full rounded-lg border border-[var(--line-soft)] bg-[var(--surface-muted)] px-3 py-2 text-[13px] text-[var(--text-strong)] outline-none transition-colors focus:border-[#888780] focus:bg-white disabled:cursor-not-allowed disabled:opacity-60 ${className}`} {...props}>{children}</select>
+function getNodeText(node) {
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(getNodeText).join('')
+  if (isValidElement(node)) return getNodeText(node.props.children)
+  return ''
+}
+
+function extractOptions(children) {
+  return Children.toArray(children)
+    .filter(child => isValidElement(child) && child.type === 'option')
+    .map(child => ({
+      value: String(child.props.value ?? ''),
+      label: getNodeText(child.props.children),
+      disabled: Boolean(child.props.disabled),
+    }))
+}
+
+export const Select = forwardRef(function Select({ className = '', disabled = false, children, value = '', onChange, placeholder, ...props }, ref) {
+  const rootRef = useRef(null)
+  const inputRef = useRef(null)
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [highlightedIndex, setHighlightedIndex] = useState(0)
+  const options = useMemo(() => extractOptions(children), [children])
+  const selectedOption = options.find(option => option.value === String(value)) || null
+  const emptyOption = options.find(option => option.value === '')
+  const displayLabel = selectedOption?.label || emptyOption?.label || placeholder || 'Select option'
+  const filteredOptions = query.trim()
+    ? options.filter(option => option.label.toLowerCase().includes(query.trim().toLowerCase()))
+    : options
+
+  useEffect(() => {
+    if (!open) return undefined
+
+    const handlePointerDown = event => {
+      if (!rootRef.current?.contains(event.target)) {
+        setOpen(false)
+        setQuery('')
+      }
+    }
+
+    document.addEventListener('mousedown', handlePointerDown)
+    return () => document.removeEventListener('mousedown', handlePointerDown)
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return undefined
+
+    window.setTimeout(() => inputRef.current?.focus(), 0)
+    return undefined
+  }, [open])
+
+  const openMenu = () => {
+    const nextIndex = Math.max(0, options.findIndex(option => option.value === String(value)))
+    setHighlightedIndex(nextIndex >= 0 ? nextIndex : 0)
+    setQuery('')
+    setOpen(true)
+  }
+
+  const commitValue = option => {
+    if (!option || option.disabled) return
+    onChange?.({ target: { value: option.value } })
+    setOpen(false)
+    setQuery('')
+  }
+
+  const moveHighlight = direction => {
+    if (!filteredOptions.length) return
+
+    let next = highlightedIndex
+    do {
+      next = (next + direction + filteredOptions.length) % filteredOptions.length
+    } while (filteredOptions[next]?.disabled && next !== highlightedIndex)
+
+    setHighlightedIndex(next)
+  }
+
+  const commonBoxClass = `w-full rounded-lg border border-[var(--line-soft)] bg-[var(--surface-muted)] px-3 py-2 text-[13px] text-[var(--text-strong)] outline-none transition-colors focus:border-[#888780] focus:bg-white disabled:cursor-not-allowed disabled:opacity-60 ${className}`
+
+  return (
+    <div ref={rootRef} className="relative">
+      {open ? (
+        <div className={`${commonBoxClass} flex items-center gap-2`}>
+          <input
+            {...props}
+            ref={node => {
+              inputRef.current = node
+              if (typeof ref === 'function') ref(node)
+              else if (ref) ref.current = node
+            }}
+            disabled={disabled}
+            value={query}
+            onChange={event => {
+              setQuery(event.target.value)
+              setHighlightedIndex(0)
+            }}
+            onKeyDown={event => {
+              if (event.key === 'ArrowDown') {
+                event.preventDefault()
+                moveHighlight(1)
+              }
+              if (event.key === 'ArrowUp') {
+                event.preventDefault()
+                moveHighlight(-1)
+              }
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                commitValue(filteredOptions[highlightedIndex])
+              }
+              if (event.key === 'Escape') {
+                event.preventDefault()
+                setOpen(false)
+                setQuery('')
+              }
+            }}
+            placeholder={displayLabel}
+            className="w-full bg-transparent outline-none placeholder:text-[#B4B2A9]"
+          />
+          <button type="button" onClick={() => { setOpen(false); setQuery('') }} className="text-[12px] text-[#888780]">▲</button>
+        </div>
+      ) : (
+        <button
+          {...props}
+          ref={ref}
+          type="button"
+          disabled={disabled}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          className={`${commonBoxClass} flex items-center justify-between text-left`}
+          onClick={() => !disabled && openMenu()}
+          onKeyDown={event => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              openMenu()
+            }
+            if (event.key === 'ArrowDown') {
+              event.preventDefault()
+              openMenu()
+            }
+          }}
+        >
+          <span className={selectedOption ? '' : 'text-[#888780]'}>{displayLabel}</span>
+          <span className="text-[12px] text-[#888780]">▼</span>
+        </button>
+      )}
+
+      {open ? (
+        <div className="absolute z-[60] mt-2 max-h-64 w-full overflow-y-auto rounded-xl border border-[var(--line-soft)] bg-white p-1 shadow-[var(--shadow-soft)]">
+          {filteredOptions.length ? (
+            filteredOptions.map((option, index) => (
+              <button
+                key={`${option.value}-${option.label}`}
+                type="button"
+                disabled={option.disabled}
+                onMouseEnter={() => setHighlightedIndex(index)}
+                onClick={() => commitValue(option)}
+                className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[13px] ${index === highlightedIndex ? 'bg-[#F1EFE8] text-[#1a1a1a]' : 'text-[var(--text-muted)] hover:bg-[#F7F7F5]'} ${option.disabled ? 'cursor-not-allowed opacity-50' : ''}`}
+              >
+                <span>{option.label}</span>
+                {String(value) === option.value ? <span className="text-[11px] text-[#888780]">Selected</span> : null}
+              </button>
+            ))
+          ) : (
+            <div className="px-3 py-2 text-[12px] text-[#888780]">No matches found.</div>
+          )}
+        </div>
+      ) : null}
+    </div>
+  )
 })
 
 export function PrimaryBtn({ className = '', isLoading = false, children, disabled, ...props }) {
@@ -249,7 +416,7 @@ export function THCell({ children }) {
   return <span className="text-[10px] font-medium uppercase tracking-widest text-[var(--text-dim)]">{children}</span>
 }
 
-export function Modal({ open, title, children, onClose, closeLabel = 'Close' }) {
+export function Modal({ open, title, children, onClose, closeLabel = 'Close', panelClassName = '' }) {
   useEffect(() => {
     if (!open) return undefined
 
@@ -268,7 +435,7 @@ export function Modal({ open, title, children, onClose, closeLabel = 'Close' }) 
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 p-5 backdrop-blur-[2px]" onClick={onClose}>
-      <div className="w-full max-w-xl rounded-[24px] border border-[var(--line-soft)] bg-white p-6 shadow-[var(--shadow-soft)]" onClick={e => e.stopPropagation()}>
+      <div className={`w-full max-w-xl rounded-[24px] border border-[var(--line-soft)] bg-white p-6 shadow-[var(--shadow-soft)] ${panelClassName}`} onClick={e => e.stopPropagation()}>
         <div className="mb-5 flex items-start justify-between gap-4">
           <div>
             <p className="text-[11px] font-medium uppercase tracking-widest text-[var(--text-dim)]">Form</p>

@@ -1,5 +1,5 @@
 import { useBusinessOS } from '../context/BusinessOSContext.jsx'
-import { REPORT_OPTIONS, formatAmount, formatCurrency } from '../lib/business-os.js'
+import { REPORT_OPTIONS, calculateAmountFromGrams, formatAmount, formatCurrency, formatRatePerKg } from '../lib/business-os.js'
 import { Card, Chip, EmptyState, FormField, Input, Page, PageHeader, SectionCard, Select, SubtleCard, SurfaceTable } from '../components/ui.jsx'
 
 export default function ReportsPage() {
@@ -37,13 +37,13 @@ export default function ReportsPage() {
       rows = expensesInRange.map(entry => [entry.date, entry.description, formatCurrency(entry.amount, currency), formatCurrency(expensesInRange.filter(row => row.date === entry.date).reduce((sum, row) => sum + row.amount, 0), currency)])
     }
     if (reportType === 'Stock Report') {
-      heads = ['Item', 'Stock (g)', 'Cost Price', 'Stock Value']
-      rows = data.items.map(item => [item.name, <span className={item.currentStockG <= data.settings.lowStockThreshold ? 'font-bold text-amber-600' : ''}>{formatAmount(item.currentStockG)}g</span>, formatCurrency(item.currentPrice, currency), formatCurrency(item.currentStockG * item.currentPrice, currency)])
+      heads = ['Item', 'Stock (g)', 'Cost /kg', 'Stock Value']
+      rows = data.items.map(item => [item.name, <span className={item.currentStockG <= data.settings.lowStockThreshold ? 'font-bold text-amber-600' : ''}>{formatAmount(item.currentStockG)}g</span>, formatRatePerKg(item.currentPrice, currency), formatCurrency(calculateAmountFromGrams(item.currentStockG, item.currentPrice), currency)])
     }
     if (reportType === 'Rates History') {
       cols = '1fr 2fr 1fr 1fr 1fr'
-      heads = ['Date', 'Item', 'Purchase', 'Wholesale', 'Retail']
-      rows = ratesInRange.map(entry => [entry.date, data.items.find(item => item.id === entry.itemId)?.name || 'Unknown', formatCurrency(entry.purchaseRate, currency), formatCurrency(entry.wholesaleRate, currency), formatCurrency(entry.retailRate, currency)])
+      heads = ['Date', 'Item', 'Purchase /kg', 'Wholesale /kg', 'Retail /kg']
+      rows = ratesInRange.map(entry => [entry.date, data.items.find(item => item.id === entry.itemId)?.name || 'Unknown', formatRatePerKg(entry.purchaseRate, currency), formatRatePerKg(entry.wholesaleRate, currency), formatRatePerKg(entry.retailRate, currency)])
     }
     if (reportType === 'Customer Ledger') {
       cols = '1fr 2fr 1fr 1fr 1fr'

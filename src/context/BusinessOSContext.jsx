@@ -20,13 +20,14 @@ import {
   getRatesForDate,
   getSupplierBalance,
   getSupplierLedger,
+  calculateAmountFromGrams,
   getUnitPrice,
   hashPin,
   isFutureDate,
   parseAmount,
   todayString,
 } from '../lib/business-os.js'
-import { TOKEN_KEY, bootstrapApp, createCustomer as createCustomerRequest, createItem as createItemRequest, loginPin, logoutPin, saveRemoteState, setupPin, updateCustomer as updateCustomerRequest, updateCustomerStatus, updateItem as updateItemRequest, updateItemStatus } from '../lib/api.js'
+import { TOKEN_KEY, bootstrapApp, createCustomer as createCustomerRequest, createItem as createItemRequest, createSupplier as createSupplierRequest, loginPin, logoutPin, saveRemoteState, setupPin, updateCustomer as updateCustomerRequest, updateCustomerStatus, updateItem as updateItemRequest, updateItemStatus, updateSupplier as updateSupplierRequest, updateSupplierStatus } from '../lib/api.js'
 
 const BusinessOSContext = createContext(null)
 
@@ -217,7 +218,14 @@ export function BusinessOSProvider({ children }) {
         if (!item) return null
         const quantity = parseAmount(entry.quantityG)
         const unitPrice = getUnitPrice(item, data, priceMode)
-        return { ...entry, item, quantity, unitPrice, total: quantity * unitPrice, stockExceeded: quantity > item.currentStockG }
+        return {
+          ...entry,
+          item,
+          quantity,
+          unitPrice,
+          total: calculateAmountFromGrams(quantity, unitPrice),
+          stockExceeded: quantity > item.currentStockG,
+        }
       })
       .filter(Boolean)
 
@@ -318,32 +326,55 @@ export function BusinessOSProvider({ children }) {
     }
   }
 
-  const saveSupplier = event => {
+  const saveSupplier = async event => {
     event.preventDefault()
-    if (!supplierForm.name.trim() || !supplierForm.phone.trim()) return false
+    if (!supplierForm.name.trim() || !supplierForm.phone.trim()) {
+      return { ok: false, error: 'Supplier name and phone are required.' }
+    }
 
+    const existing = data.suppliers.find(supplier => supplier.id === supplierForm.id)
     const payload = {
-      id: supplierForm.id || createId('supplier'),
       name: supplierForm.name.trim(),
       phone: supplierForm.phone.trim(),
       address: supplierForm.address.trim(),
       openingBalance: parseAmount(supplierForm.openingBalance),
-      isActive: supplierForm.isActive,
-      createdAt: supplierForm.id
-        ? data.suppliers.find(supplier => supplier.id === supplierForm.id)?.createdAt || new Date().toISOString()
-        : new Date().toISOString(),
+      isActive: existing?.isActive ?? true,
     }
 
-    const next = {
-      ...data,
-      suppliers: data.suppliers.some(supplier => supplier.id === payload.id)
-        ? data.suppliers.map(supplier => supplier.id === payload.id ? payload : supplier)
-        : [...data.suppliers, payload],
-    }
+    try {
+      const token = sessionStorage.getItem(TOKEN_KEY)
+      const response = supplierForm.id
+        ? await updateSupplierRequest(supplierForm.id, payload, token)
+        : await createSupplierRequest(payload, token)
 
-    setData(next)
-    setSupplierForm(emptySupplierForm())
-    return true
+      setData(current => ({
+        ...current,
+        suppliers: current.suppliers.some(supplier => supplier.id === response.supplier.id)
+          ? current.suppliers.map(supplier => supplier.id === response.supplier.id ? response.supplier : supplier)
+          : [...current.suppliers, response.supplier],
+      }))
+
+      setSupplierForm(emptySupplierForm())
+      return { ok: true, supplier: response.supplier }
+    } catch (error) {
+      return { ok: false, error: error.message || 'Could not save supplier.' }
+    }
+  }
+
+  const toggleSupplierActiveState = async supplier => {
+    try {
+      const token = sessionStorage.getItem(TOKEN_KEY)
+      const response = await updateSupplierStatus(supplier.id, !supplier.isActive, token)
+
+      setData(current => ({
+        ...current,
+        suppliers: current.suppliers.map(entry => entry.id === response.supplier.id ? response.supplier : entry),
+      }))
+
+      return { ok: true, supplier: response.supplier }
+    } catch (error) {
+      return { ok: false, error: error.message || 'Could not update supplier status.' }
+    }
   }
 
   const saveItem = async event => {
@@ -401,15 +432,30 @@ export function BusinessOSProvider({ children }) {
       ...current,
       lines: current.lines.map(line => {
         if (line.id !== lineId) return line
-        if (field !== 'itemId') return { ...line, [field]: value }
+        if (field !== 'itemId') {
+          const next = { ...line, [field]: value }
+          const item = data.items.find(entry => entry.id === line.itemId)
+          const rate = item ? getCurrentRate(data, item.id) : null
+          const purchaseRate = parseAmount(rate?.purchaseRate ?? item?.currentPrice ?? '')
+          const wholesaleRate = parseAmount(rate?.wholesaleRate ?? item?.currentWholesalePrice ?? item?.currentPrice ?? '')
+          const retailRate = parseAmount(rate?.retailRate ?? item?.currentRetailPrice ?? item?.currentPrice ?? '')
+          const numericValue = parseAmount(value)
+          if (field === 'purchasePrice') next.autoPurchasePrice = numericValue === purchaseRate
+          if (field === 'wholesalePrice') next.autoWholesalePrice = numericValue === wholesaleRate
+          if (field === 'retailPrice') next.autoRetailPrice = numericValue === retailRate
+          return next
+        }
         const item = data.items.find(entry => entry.id === value)
         const rate = item ? getCurrentRate(data, item.id) : null
         return {
           ...line,
           itemId: value,
-          purchasePrice: rate ? String(rate.purchaseRate) : line.purchasePrice,
-          wholesalePrice: rate ? String(rate.wholesaleRate) : line.wholesalePrice,
-          retailPrice: rate ? String(rate.retailRate) : line.retailPrice,
+          purchasePrice: String(rate?.purchaseRate ?? item?.currentPrice ?? ''),
+          wholesalePrice: String(rate?.wholesaleRate ?? item?.currentWholesalePrice ?? item?.currentPrice ?? ''),
+          retailPrice: String(rate?.retailRate ?? item?.currentRetailPrice ?? item?.currentPrice ?? ''),
+          autoPurchasePrice: Boolean(value),
+          autoWholesalePrice: Boolean(value),
+          autoRetailPrice: Boolean(value),
         }
       }),
     }))
@@ -443,7 +489,7 @@ export function BusinessOSProvider({ children }) {
       return false
     }
 
-    const totalAmount = lines.reduce((sum, line) => sum + line.quantityG * line.purchasePrice, 0)
+    const totalAmount = lines.reduce((sum, line) => sum + calculateAmountFromGrams(line.quantityG, line.purchasePrice), 0)
     const record = {
       id: createId('stockin'),
       supplierId: stockInForm.supplierId,
@@ -487,9 +533,9 @@ export function BusinessOSProvider({ children }) {
     setCart(current => {
       const existing = current.find(line => line.itemId === itemId)
       if (existing) {
-        return current.map(line => line.itemId === itemId ? { ...line, quantityG: String(parseAmount(line.quantityG) + 1) } : line)
+        return current.map(line => line.itemId === itemId ? { ...line, quantityG: String(parseAmount(line.quantityG) + 1000) } : line)
       }
-      return [...current, { id: createId('cart'), itemId, quantityG: '1' }]
+      return [...current, { id: createId('cart'), itemId, quantityG: '1000' }]
     })
   }, [])
 
@@ -498,17 +544,17 @@ export function BusinessOSProvider({ children }) {
 
     if (!cartSummary.lines.length) {
       setSellError('Add at least one item to the cart.')
-      return
+      return false
     }
 
     if (selectedCustomerId === 'walk-in' && paymentMode === 'Credit') {
       setSellError('Walk-In sales must stay on Cash.')
-      return
+      return false
     }
 
     if (cartSummary.lines.some(line => line.quantity <= 0 || line.stockExceeded)) {
       setSellError('Fix invalid cart quantities before checkout.')
-      return
+      return false
     }
 
     const sale = {
@@ -529,7 +575,7 @@ export function BusinessOSProvider({ children }) {
         unitPrice: line.unitPrice,
         lineTotal: line.total,
         costPrice: line.item.currentPrice ?? 0,
-        costTotal: line.quantity * (line.item.currentPrice ?? 0),
+        costTotal: calculateAmountFromGrams(line.quantity, line.item.currentPrice ?? 0),
       })),
     }
 
@@ -551,6 +597,7 @@ export function BusinessOSProvider({ children }) {
     setDiscount('0')
     setSelectedCustomerId('walk-in')
     setPaymentMode('Cash')
+    return true
   }
 
   const saveExpenses = event => {
@@ -767,6 +814,7 @@ export function BusinessOSProvider({ children }) {
     saveCustomer,
     toggleCustomerActiveState,
     saveSupplier,
+    toggleSupplierActiveState,
     saveItem,
     toggleItemActiveState,
     updateStockLine,

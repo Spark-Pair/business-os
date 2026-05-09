@@ -80,6 +80,30 @@ export function updateCustomerStatus(customerId, isActive, token) {
   })
 }
 
+export function createSupplier(payload, token) {
+  return request('/suppliers', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(payload),
+  })
+}
+
+export function updateSupplier(supplierId, payload, token) {
+  return request(`/suppliers/${supplierId}`, {
+    method: 'PUT',
+    token,
+    body: JSON.stringify(payload),
+  })
+}
+
+export function updateSupplierStatus(supplierId, isActive, token) {
+  return request(`/suppliers/${supplierId}/status`, {
+    method: 'PATCH',
+    token,
+    body: JSON.stringify({ isActive }),
+  })
+}
+
 export function fetchItems(token) {
   return request('/items', { token })
 }

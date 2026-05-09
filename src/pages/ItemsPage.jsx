@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useBusinessOS } from '../context/BusinessOSContext.jsx'
-import { emptyItemForm, formatAmount, formatCurrency } from '../lib/business-os.js'
+import { emptyItemForm, formatAmount, formatRatePerKg } from '../lib/business-os.js'
 import { Badge, Card, ConfirmDialog, DashedCard, FormError, FormField, FormNote, GhostBtn, Input, Kbd, Modal, ModalActions, Page, PageHeader, PrimaryBtn, SubtleCard, Toast } from '../components/ui.jsx'
 
 export default function ItemsPage() {
@@ -190,9 +190,9 @@ export default function ItemsPage() {
               </SubtleCard>
 
               <SubtleCard className="mb-5">
-                <p className="mb-1.5 text-[10px] font-medium uppercase tracking-widest text-[#888780]">Purchase Price</p>
-                <p className="text-[18px] font-medium text-[#1a1a1a]">{formatCurrency(item.currentPrice, currency)}</p>
-                <p className="mt-1 text-[11px] text-[#888780]">Current cost price</p>
+                <p className="mb-1.5 text-[10px] font-medium uppercase tracking-widest text-[#888780]">Purchase Rate</p>
+                <p className="text-[18px] font-medium text-[#1a1a1a]">{formatRatePerKg(item.currentPrice, currency)}</p>
+                <p className="mt-1 text-[11px] text-[#888780]">Current cost per kg</p>
               </SubtleCard>
 
               <SubtleCard className="mb-5">
@@ -200,11 +200,11 @@ export default function ItemsPage() {
                 <div className="space-y-1.5 text-[12px] text-[#5F5E5A]">
                   <div className="flex items-center justify-between gap-3">
                     <span>Wholesale</span>
-                    <span className="font-medium text-[#1a1a1a]">{formatCurrency(item.currentWholesalePrice ?? 0, currency)}</span>
+                    <span className="font-medium text-[#1a1a1a]">{formatRatePerKg(item.currentWholesalePrice ?? 0, currency)}</span>
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <span>Retail</span>
-                    <span className="font-medium text-[#1a1a1a]">{formatCurrency(item.currentRetailPrice ?? 0, currency)}</span>
+                    <span className="font-medium text-[#1a1a1a]">{formatRatePerKg(item.currentRetailPrice ?? 0, currency)}</span>
                   </div>
                 </div>
               </SubtleCard>
@@ -236,16 +236,16 @@ export default function ItemsPage() {
             <FormField label="Current Stock (g)">
               <Input type="number" min="0" step="0.01" value={itemForm.currentStockG} onChange={event => setItemForm(current => ({ ...current, currentStockG: event.target.value }))} aria-label="Current stock in grams" />
             </FormField>
-            <FormField label="Purchase Price">
-              <Input type="number" min="0" step="0.01" value={itemForm.currentPrice} onChange={event => setItemForm(current => ({ ...current, currentPrice: event.target.value }))} aria-label="Purchase price" />
+            <FormField label="Purchase Rate (/kg)">
+              <Input type="number" min="0" step="0.01" value={itemForm.currentPrice} onChange={event => setItemForm(current => ({ ...current, currentPrice: event.target.value }))} aria-label="Purchase rate per kg" />
             </FormField>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <FormField label="Wholesale Price">
-              <Input type="number" min="0" step="0.01" value={itemForm.currentWholesalePrice} onChange={event => setItemForm(current => ({ ...current, currentWholesalePrice: event.target.value }))} aria-label="Wholesale price" />
+            <FormField label="Wholesale Rate (/kg)">
+              <Input type="number" min="0" step="0.01" value={itemForm.currentWholesalePrice} onChange={event => setItemForm(current => ({ ...current, currentWholesalePrice: event.target.value }))} aria-label="Wholesale rate per kg" />
             </FormField>
-            <FormField label="Retail Price">
-              <Input type="number" min="0" step="0.01" value={itemForm.currentRetailPrice} onChange={event => setItemForm(current => ({ ...current, currentRetailPrice: event.target.value }))} aria-label="Retail price" />
+            <FormField label="Retail Rate (/kg)">
+              <Input type="number" min="0" step="0.01" value={itemForm.currentRetailPrice} onChange={event => setItemForm(current => ({ ...current, currentRetailPrice: event.target.value }))} aria-label="Retail rate per kg" />
             </FormField>
           </div>
           {formError ? <FormError>{formError}</FormError> : null}

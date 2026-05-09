@@ -71,6 +71,18 @@ export function formatCurrency(value, symbol) {
   return `${symbol} ${formatAmount(value)}`
 }
 
+export function formatRatePerKg(value, symbol) {
+  return `${formatCurrency(value, symbol)}/kg`
+}
+
+export function gramsToKg(value) {
+  return Number(value || 0) / 1000
+}
+
+export function calculateAmountFromGrams(quantityG, ratePerKg) {
+  return gramsToKg(quantityG) * Number(ratePerKg || 0)
+}
+
 export function formatDisplayDate(value) {
   return new Intl.DateTimeFormat(undefined, {
     weekday: 'long',
@@ -304,7 +316,17 @@ export const emptyItemForm = () => ({
   currentWholesalePrice: '0',
   currentRetailPrice: '0',
 })
-export const emptyStockLine = () => ({ id: createId('sl'), itemId: '', quantityG: '', purchasePrice: '', wholesalePrice: '', retailPrice: '' })
+export const emptyStockLine = () => ({
+  id: createId('sl'),
+  itemId: '',
+  quantityG: '',
+  purchasePrice: '',
+  wholesalePrice: '',
+  retailPrice: '',
+  autoPurchasePrice: false,
+  autoWholesalePrice: false,
+  autoRetailPrice: false,
+})
 export const emptyRateLine = () => ({ id: createId('rl'), itemId: '', purchaseRate: '', wholesaleRate: '', retailRate: '' })
 export const emptyExpenseLine = () => ({ id: createId('el'), description: '', amount: '' })
 

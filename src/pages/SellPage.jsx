@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useBusinessOS } from '../context/BusinessOSContext.jsx'
-import { formatAmount, formatCurrency, getUnitPrice } from '../lib/business-os.js'
+import { formatAmount, formatCurrency, formatRatePerKg, getUnitPrice } from '../lib/business-os.js'
 import { Card, Chip, EmptyState, FormError, FormField, GhostBtn, Input, Page, PageHeader, PrimaryBtn, SectionCard, Select, SurfaceTable, Toast } from '../components/ui.jsx'
 
 export default function SellPage() {
@@ -31,7 +31,8 @@ export default function SellPage() {
   const [savedToast, setSavedToast] = useState(null)
 
   const handleSave = useCallback(async () => {
-    saveSale()
+    const didSave = saveSale()
+    if (!didSave) return
     setSavedToast('Sale saved successfully')
     setTimeout(() => setSavedToast(null), 2000)
   }, [saveSale])
@@ -86,7 +87,7 @@ export default function SellPage() {
                 >
                   {/* Price Badge - Made more prominent */}
                   <div className="absolute top-4 right-4 rounded-lg bg-[#F7F7F5] px-2.5 py-1.5 text-xs font-bold text-[#1a1a1a] group-hover:bg-[#1a1a1a] group-hover:text-white transition-colors">
-                    {formatCurrency(getUnitPrice(item, data, priceMode), currency)}
+                    {formatRatePerKg(getUnitPrice(item, data, priceMode), currency)}
                   </div>
 
                   {/* Name & Stock */}
@@ -105,7 +106,7 @@ export default function SellPage() {
                   {/* Interaction Footer */}
                   <div className="mt-2 flex items-center justify-between border-t border-[#F0F0EE] pt-3">
                     <span className="text-[10px] font-bold uppercase tracking-widest text-[#B4B2A9]">
-                      {priceMode} Price
+                      {priceMode} Rate /kg
                     </span>
                     <span className="flex items-center gap-1 text-sm font-bold text-[#1a1a1a] opacity-0 transition-opacity group-hover:opacity-100">
                       <span>Add to cart</span>
@@ -133,12 +134,12 @@ export default function SellPage() {
               </div>
 
               <div className="flex flex-col gap-1.5 grow overflow-y-auto h-[10vh]" style={{ scrollbarWidth: 'thin' }}>
-                <SurfaceTable headers={['Item', 'Qty', 'Unit', 'Total']} columns="2fr 1fr 1fr 1fr" className="flex flex-col gap-2">
+                <SurfaceTable headers={['Item', 'Qty (g)', 'Rate /kg', 'Total']} columns="2fr 1fr 1fr 1fr" className="flex flex-col gap-2">
                   {cartSummary.lines.map(line => (
                     <Card key={line.id} className="grid items-center gap-2 rounded-xl px-3 py-2.5 text-sm" style={{ gridTemplateColumns: '2fr 1fr 1fr 1fr' }}>
                       <span className="truncate text-xs font-medium text-[#1a1a1a]">{line.item.name}</span>
-                      <input type="number" min="0" step="0.01" value={line.quantity} onChange={event => setCart(current => current.map(entry => entry.id === line.id ? { ...entry, quantityG: event.target.value } : entry))} className="w-full rounded-lg border border-[#D8D8D2] bg-[#F7F7F5] px-2 py-1.5 text-xs font-medium text-[#1a1a1a] outline-none focus:border-[#888780] focus:bg-white" aria-label={`Quantity for ${line.item.name}`} />
-                      <span className="text-xs font-medium text-[#888780]">{formatCurrency(line.unitPrice, currency)}</span>
+                      <input type="number" min="0" step="0.01" value={line.quantity} onChange={event => setCart(current => current.map(entry => entry.id === line.id ? { ...entry, quantityG: event.target.value } : entry))} className={`w-full rounded-lg border px-2 py-1.5 text-xs font-medium text-[#1a1a1a] outline-none focus:bg-white ${line.stockExceeded ? 'border-red-300 bg-red-50 focus:border-red-400' : 'border-[#D8D8D2] bg-[#F7F7F5] focus:border-[#888780]'}`} aria-label={`Quantity for ${line.item.name}`} />
+                      <span className="text-xs font-medium text-[#888780]">{formatRatePerKg(line.unitPrice, currency)}</span>
                       <div className="flex items-center gap-1">
                         <span className="text-xs font-medium text-[#1a1a1a]">{formatCurrency(line.total, currency)}</span>
                         <button type="button" onClick={() => setCart(current => current.filter(entry => entry.id !== line.id))} className="ml-auto text-xs font-medium text-[#B4B2A9] transition hover:text-[#A32D2D]" aria-label={`Remove ${line.item.name} from cart`}>✕</button>
@@ -159,7 +160,7 @@ export default function SellPage() {
               </div>
 
               {sellError && <FormError>{sellError}</FormError>}
-              <PrimaryBtn type="button" onClick={handleSave} className="w-full" disabled={cartSummary.lines.length === 0} title="Ctrl+Enter to submit">Checkout (Ctrl⏎)</PrimaryBtn>
+              <PrimaryBtn type="button" onClick={handleSave} className="w-full" disabled={cartSummary.lines.length === 0 || cartSummary.lines.some(line => line.stockExceeded || line.quantity <= 0)} title="Ctrl+Enter to submit">Checkout (Ctrl⏎)</PrimaryBtn>
             </div>
           </SectionCard>
         </div>
